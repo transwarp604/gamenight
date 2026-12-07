@@ -110,7 +110,7 @@ function cards(){var g=$("grid");g.textContent="";var c=counts();
     var a=el("div","act");
     var l=el("a","btn",x.t);l.href=x.l;l.target="_blank";l.rel="noopener";a.appendChild(l);
     if(x.l2){var l2=el("a","btn",x.t2);l2.href=x.l2;l2.target="_blank";l2.rel="noopener";a.appendChild(l2)}
-    var on=mine.indexOf(x.id)>-1;
+    var on=mine().indexOf(x.id)>-1;
     var v=el("button","vote"+(on?" on":""),on?"✔ Vote":"Vote");v.onclick=function(){toggle(x.id)};
     a.appendChild(v);a.appendChild(el("span","cnt",c[x.id]+" ▲"));
     d.appendChild(a);g.appendChild(d)})}
