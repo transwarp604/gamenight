@@ -46,10 +46,22 @@ td,th{border:2px solid var(--grey);padding:10px;text-align:left;vertical-align:t
 th{font-family:var(--px);font-size:10px;color:#fff;background:var(--blue)}
 .wrap{overflow-x:auto}
 footer{text-align:center;margin:50px 0 30px;color:var(--navy)}
+.gate{position:fixed;inset:0;z-index:100;background:var(--navy);display:flex;align-items:center;justify-content:center;padding:16px;background-image:linear-gradient(rgba(255,255,255,.06) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.06) 1px,transparent 1px);background-size:32px 32px}
+.win{background:#fff;width:min(440px,100%);border:3px solid;border-color:#fff #555 #555 #fff;box-shadow:8px 8px 0 #000}
+.win .tag{font-size:10px;padding:10px}
+.win .in{padding:18px;display:flex;flex-direction:column;gap:14px;text-align:center}
+.win h3{font-family:var(--px);font-size:14px;line-height:1.6;color:var(--navy);margin:0}
+input{font-family:var(--vt);font-size:26px;padding:8px 10px;border:3px solid;border-color:#555 #fff #fff #555;background:#fff;color:var(--text);width:100%;min-width:0}
+.who{color:var(--navy)}
+#chatbox{height:260px;overflow-y:auto;background:#fff;border:3px solid;border-color:#555 #fff #fff #555;padding:10px}
+#chatbox div{margin-bottom:6px;word-break:break-word}#chatbox b{color:var(--blue)}#chatbox .me b{color:var(--navy)}
+.chatin{display:flex;gap:10px;margin-top:10px}
+#meTag{font-family:var(--px);font-size:9px}
 </style>
 </head>
 <body>
-<div class="top"><div class="logo">NTT <b>DATA</b></div><span>CROWD.EXE</span></div>
+<div class="gate" id="gate"><div class="win"><div class="tag">LOGIN.EXE</div><div class="in"><h3>WILLKOMMEN BEIM<br>CROWD SPIELEABEND</h3><div>Wähle deinen Nicknamen:</div><input id="nick" maxlength="16" placeholder="Nickname" autocomplete="off"><button id="go">▶ BETRETEN</button><div id="gerr" class="note"></div></div></div></div>
+<div class="top"><div class="logo">NTT <b>DATA</b></div><span id="meTag">CROWD.EXE</span></div>
 <main>
 <div class="hero"><h1>CROWD<br>SPIELEABEND</h1>
   <div class="sub">Kein Download. Nur Browser. <span class="blink">▮</span> PRESS START</div></div>
@@ -60,6 +72,7 @@ footer{text-align:center;margin:50px 0 30px;color:var(--navy)}
 
 <h2>★ VOTING: WAS ZOCKEN WIR?</h2>
 <p class="note" id="net"></p>
+<p class="who" id="who"></p>
 <p class="note" id="vnote">Du hast 3 Stimmen. Tippe bei den Spielen auf „Vote“.</p>
 <div id="board"></div>
 
@@ -69,6 +82,9 @@ footer{text-align:center;margin:50px 0 30px;color:var(--navy)}
 <h2>🎯 EMPFEHLUNG NACH GRUPPE</h2>
 <div class="wrap"><table id="groups"></table></div>
 
+<h2>💬 CHAT</h2>
+<div id="chatbox"></div>
+<div class="chatin"><input id="msg" maxlength="300" placeholder="Nachricht …" autocomplete="off"><button id="send">SENDEN</button></div>
 <footer>CROWD SPIELEABEND · INSERT COIN TO CONTINUE · GG &amp; HF</footer>
 </main>
 
@@ -108,8 +124,8 @@ function cards(){var g=$("grid");g.textContent="";var c=counts();
     d.appendChild(el("h3","",x.n));d.appendChild(el("p","",x.d));
     d.appendChild(el("div","meta")).append(el("span","","Multiplayer ✅"),el("span","","Level "+"⭐".repeat(x.s)));
     var a=el("div","act");
-    var l=el("a","btn",x.t);l.href=x.l;l.target="_blank";l.rel="noopener";a.appendChild(l);
-    if(x.l2){var l2=el("a","btn",x.t2);l2.href=x.l2;l2.target="_blank";l2.rel="noopener";a.appendChild(l2)}
+    var l=el("a","btn",x.t);l.href=x.l;l.target="_blank";l.rel="noopener noreferrer";a.appendChild(l);
+    if(x.l2){var l2=el("a","btn",x.t2);l2.href=x.l2;l2.target="_blank";l2.rel="noopener noreferrer";a.appendChild(l2)}
     var on=mine().indexOf(x.id)>-1;
     var v=el("button","vote"+(on?" on":""),on?"✔ Vote":"Vote");v.onclick=function(){toggle(x.id)};
     a.appendChild(v);a.appendChild(el("span","cnt",c[x.id]+" ▲"));
@@ -135,27 +151,46 @@ function tables(){var r=$("rank");
   GRP.forEach(function(x){var t=el("tr");t.append(el("td","",x[0]),el("td","",x[1]));g.appendChild(t)})}
 try{merge(JSON.parse(localStorage.getItem("crowd-all")||"{}"))}catch(e){}
 filters();tables();render();
-var seen={},senders=[],rooms=0,APP="crowd-spieleabend-v2",ROOM=location.hash.slice(1)||"hauptraum";
+var nick="",seen={},senders=[],rooms=0,APP="crowd-spieleabend-v2",ROOM=location.hash.slice(1)||"hauptraum",msgs=[],msgIds={};
+try{nick=localStorage.getItem("crowd-nick")||""}catch(e){}
+function clean(x,l){return String(x==null?"":x).slice(0,l)}
 function sendAll(d){senders.forEach(function(f){try{f(d)}catch(e){}})}
-function onlineCount(){var n=0,t=Date.now();Object.keys(seen).forEach(function(k){if(k!==me&&t-seen[k]<15000)n++});return n+1}
-function setNet(){var n=onlineCount();
+function names(){var a=[nick],t=Date.now();Object.keys(seen).forEach(function(k){if(k!==me&&t-seen[k].t<15000)a.push(seen[k].n)});return a}
+function setNet(){var a=names(),n=a.length;
   if(rooms===0)net="🟡 Verbinde … (Stimmen zählen bis dahin nur lokal)";
-  else if(n<2)net="🟡 Verbunden – du bist gerade allein online (1 Spieler)";
+  else if(n<2)net="🟡 Verbunden – du bist gerade allein online";
   else net="🟢 LIVE: "+n+" Spieler online";
-  board()}
-function handle(d){if(!d)return;if(typeof d.hb==="string")seen[d.hb]=Date.now();if(d.state)merge(d.state);setNet()}
+  board();$("who").textContent="👥 "+a.join(" · ")}
+function renderChat(){var b=$("chatbox");b.textContent="";
+  msgs.forEach(function(m){var d=el("div",m.mine?"me":"");d.appendChild(el("b","",m.n+": "));d.appendChild(document.createTextNode(m.m));b.appendChild(d)});
+  b.scrollTop=b.scrollHeight}
+function addMsg(m,mineFlag){if(!m||typeof m.id!=="string"||m.id.length>40||msgIds[m.id])return;msgIds[m.id]=1;
+  msgs.push({n:clean(m.n,16)||"?",m:clean(m.m,300),mine:!!mineFlag});if(msgs.length>60)msgs.shift();renderChat()}
+function sendChat(){var inp=$("msg"),t=inp.value.trim();if(!t)return;
+  var m={id:me+Date.now(),n:nick,m:t.slice(0,300)};addMsg(m,true);sendAll({chat:m,hb:me,n:nick});inp.value=""}
+function handle(d){if(!d)return;
+  if(typeof d.hb==="string")seen[d.hb]={t:Date.now(),n:clean(d.n,16)||(seen[d.hb]&&seen[d.hb].n)||"?"};
+  if(d.state)merge(d.state);if(d.chat)addMsg(d.chat,false);setNet()}
 function load(st){var u=["https://esm.sh/trystero@0.21.5/"+st,"https://cdn.jsdelivr.net/npm/trystero@0.21.5/"+st+"/+esm"];
   return u.reduce(function(p,x){return p.catch(function(){return import(x)})},Promise.reject())}
-["torrent","mqtt","nostr"].forEach(function(st){
-  load(st).then(function(m){
-    var room=m.joinRoom({appId:APP},ROOM),a=room.makeAction("vote"),snd=a[0],get=a[1];
-    senders.push(function(d){snd(d)});
-    get(function(d){handle(d)});
-    room.onPeerJoin(function(p){snd({state:all,hb:me},p)});
-    rooms++;setNet();
-  }).catch(function(){})});
-setInterval(function(){sendAll({hb:me});setNet()},5000);
-setTimeout(function(){if(rooms===0){net="🔴 Keine Verbindung (Firewall?). Stimmen zählen nur auf diesem Gerät.";board()}},15000);
+function startNet(){
+  ["torrent","mqtt","nostr"].forEach(function(st){
+    load(st).then(function(m){
+      var room=m.joinRoom({appId:APP},ROOM),a=room.makeAction("vote"),snd=a[0],get=a[1];
+      senders.push(function(d){snd(d)});
+      get(function(d){handle(d)});
+      room.onPeerJoin(function(p){snd({state:all,hb:me,n:nick},p)});
+      rooms++;sendAll({hb:me,n:nick});setNet();
+    }).catch(function(){})});
+  setInterval(function(){sendAll({hb:me,n:nick});setNet()},5000);
+  setTimeout(function(){if(rooms===0){net="🔴 Keine Verbindung (Firewall?). Stimmen zählen nur auf diesem Gerät.";board()}},15000)}
+function enter(){var v=clean($("nick").value.trim(),16);
+  if(!v){$("gerr").textContent="Bitte gib einen Nicknamen ein.";return}
+  nick=v;try{localStorage.setItem("crowd-nick",v)}catch(e){}
+  $("gate").style.display="none";$("meTag").textContent="👤 "+v;setNet();startNet()}
+$("nick").value=nick;$("go").onclick=enter;
+$("nick").onkeydown=function(e){if(e.key==="Enter")enter()};
+$("send").onclick=sendChat;$("msg").onkeydown=function(e){if(e.key==="Enter")sendChat()};
 </script>
 </body>
 </html>
