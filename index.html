@@ -84,7 +84,7 @@ var G=[
 ];
 var RANK=[["🥇","ra2","Das nächste an einer klassischen C&C-LAN ohne Installation."],["🥈","lwg","Bestes echtes Browser-RTS mit Warcraft-/AoE-Feeling."],["🥉","hax","Das perfekte „Noch eine Runde!“-Spiel."],["4️⃣","krunker","Browser-FPS mit erstaunlich guter Technik und aktiver Community."],["5️⃣","tetr","Einfach, schnell, extrem kompetitiv."],["6️⃣","venge","Solider Hero-Shooter für lockere Matches."],["7️⃣","ndbs","Spaßiger Arena-Shooter für kurze Sessions."]];
 var GRP=[["Age of Empires mögt","Little War Game"],["Command & Conquer liebt","Chrono Divide"],["Früher Quake/UT gespielt habt","NDBS Arena oder Krunker"],["Etwas Lustiges für zwischendurch sucht","HaxBall"],["Euch gegenseitig zerstören wollt","TETR.IO"],["Eine richtige LAN-Party simulieren wollt","Chrono Divide + Krunker + HaxBall"]];
-var MAX=3,cat="Alle",all={},online=0,sendFn=null,net="Verbinde …",me=null;
+var MAX=3,cat="Alle",all={},net="Verbinde …",me=null;
 function $(i){return document.getElementById(i)}
 function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
 try{me=localStorage.getItem("crowd-id")}catch(e){}
@@ -126,7 +126,7 @@ function render(){cards();board()}
 function toggle(id){var m=mine().slice(),i=m.indexOf(id);
   if(i>-1)m.splice(i,1);else{if(m.length>=MAX){$("vnote").textContent="Keine Stimmen mehr! Nimm erst eine zurück.";return}m.push(id)}
   all[me]={p:m,t:Date.now()};save();
-  if(sendFn){var o={};o[me]=all[me];sendFn({state:o})}
+  var o={};o[me]=all[me];sendAll({state:o,hb:me});
   render()}
 function tables(){var r=$("rank");
   var h=el("tr");["Platz","Spiel","Warum?"].forEach(function(x){h.appendChild(el("th","",x))});r.appendChild(h);
@@ -135,16 +135,27 @@ function tables(){var r=$("rank");
   GRP.forEach(function(x){var t=el("tr");t.append(el("td","",x[0]),el("td","",x[1]));g.appendChild(t)})}
 try{merge(JSON.parse(localStorage.getItem("crowd-all")||"{}"))}catch(e){}
 filters();tables();render();
-function setNet(){net=online>0?"🟢 LIVE: "+(online+1)+" Spieler online":"🟡 Warte auf andere Spieler … (Stimmen werden live geteilt, sobald jemand dazukommt)";board()}
-import("https://cdn.jsdelivr.net/npm/trystero@0.21.5/+esm").then(function(m){
-  var room=m.joinRoom({appId:"crowd-spieleabend-v1"},location.hash.slice(1)||"hauptraum");
-  var act=room.makeAction("vote"),snd=act[0],get=act[1];
-  sendFn=function(d){snd(d)};
-  get(function(d){if(d)merge(d.state)});
-  room.onPeerJoin(function(p){online++;setNet();snd({state:all},p)});
-  room.onPeerLeave(function(){online=Math.max(0,online-1);setNet()});
-  setNet();
-}).catch(function(){net="🔴 Keine Verbindung (Firewall?). Stimmen zählen nur auf diesem Gerät.";board()});
+var seen={},senders=[],rooms=0,APP="crowd-spieleabend-v2",ROOM=location.hash.slice(1)||"hauptraum";
+function sendAll(d){senders.forEach(function(f){try{f(d)}catch(e){}})}
+function onlineCount(){var n=0,t=Date.now();Object.keys(seen).forEach(function(k){if(k!==me&&t-seen[k]<15000)n++});return n+1}
+function setNet(){var n=onlineCount();
+  if(rooms===0)net="🟡 Verbinde … (Stimmen zählen bis dahin nur lokal)";
+  else if(n<2)net="🟡 Verbunden – du bist gerade allein online (1 Spieler)";
+  else net="🟢 LIVE: "+n+" Spieler online";
+  board()}
+function handle(d){if(!d)return;if(typeof d.hb==="string")seen[d.hb]=Date.now();if(d.state)merge(d.state);setNet()}
+function load(st){var u=["https://esm.sh/trystero@0.21.5/"+st,"https://cdn.jsdelivr.net/npm/trystero@0.21.5/"+st+"/+esm"];
+  return u.reduce(function(p,x){return p.catch(function(){return import(x)})},Promise.reject())}
+["torrent","mqtt","nostr"].forEach(function(st){
+  load(st).then(function(m){
+    var room=m.joinRoom({appId:APP},ROOM),a=room.makeAction("vote"),snd=a[0],get=a[1];
+    senders.push(function(d){snd(d)});
+    get(function(d){handle(d)});
+    room.onPeerJoin(function(p){snd({state:all,hb:me},p)});
+    rooms++;setNet();
+  }).catch(function(){})});
+setInterval(function(){sendAll({hb:me});setNet()},5000);
+setTimeout(function(){if(rooms===0){net="🔴 Keine Verbindung (Firewall?). Stimmen zählen nur auf diesem Gerät.";board()}},15000);
 </script>
 </body>
 </html>
